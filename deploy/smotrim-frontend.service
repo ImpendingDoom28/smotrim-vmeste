@@ -1,0 +1,22 @@
+# Frontend: TanStack Start / Nitro server (apps/web).
+# Built via `pnpm --filter @smotrim/web build` into apps/web/.output.
+# Start script comes from apps/web/package.json: "node .output/server/index.mjs".
+[Unit]
+Description=Smotrim VMeste frontend (TanStack Start)
+After=network-online.target smotrim-backend.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=__REPO_ROOT__/apps/web
+ExecStart=/usr/bin/env node .output/server/index.mjs
+Environment=PORT=3000
+Environment=HOST=0.0.0.0
+Restart=always
+RestartSec=3
+# Use the same dedicated user as the backend (see smotrim-backend.service):
+User=smotrim
+Group=smotrim
+
+[Install]
+WantedBy=multi-user.target

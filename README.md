@@ -119,3 +119,78 @@ pnpm dev:web      # только фронтенд
   используйте RuTube или VK Video.
 - Для продакшена настройте `VITE_API_URL` и `VITE_WS_URL`, а также разверните
   фронтенд и бэкенд на одном домене или настройте прокси.
+
+## Развертывание на VPS (один скрипт)
+
+Весь процесс автоматизирован скриптом `deploy/deploy.sh`. На сервере нужен
+базовый Linux (Ubuntu/Debian) с доступом в интернет.
+
+### 1. Подготовка сервера
+
+```bash
+# Установите Node.js >= 20, pnpm и Docker (если их ещё нет):
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+sudo npm install -g pnpm
+curl -fsSL https://get.docker.com | sh
+
+#nginx (для обратного прокси):
+sudo apt-get install -y nginx
+```
+
+### 2. Клонирование и первый запуск
+
+```bash
+git clone https://github.com/ImpendingDoom28/smotrim-vmeste.git
+cd smotrim-vmeste
+
+# Настройте окружение (строка подключения к БД):
+cp deploy/.env.example .env   # при необходимости отредактируйте DATABASE_URL
+
+# Развернуть всё одной командой:
+sudo bash deploy/deploy.sh
+```
+
+Скрипт сам:
+1. поднимет PostgreSQL через Docker Compose,
+2. установит зависимости и соберёт оба приложения,
+3. установит systemd-юниты (`smotrim-backend`, `smotrim-frontend`) и запустит их.
+
+### 3. nginx (обратный прокси)
+
+```bash
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/smotrim-vmeste
+sudo ln -sf /etc/nginx/sites-available/smotrim-vmeste /etc/nginx/sites-enabled/
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Фронтенд, API (`/api/`) и WebSocket (`/ws`) оказываются на одном домене —
+отдельная CORS-настройка не нужна. Не забудьте заменить `server_name _` на ваш
+домен в `deploy/nginx.conf`.
+
+### 4. Проверка
+
+```bash
+curl http://localhost:3001/health   # {"ok":true}
+systemctl status smotrim-backend smotrim-frontend
+```
+
+### Обновление
+
+```bash
+git pull
+sudo bash deploy/deploy.sh   # пересборка + перезапуск сервисов
+```
+
+### Структура deploy/
+
+| Файл | Назначение |
+|------|-----------|
+| `deploy.sh` | одношаговый деплой: БД → установка → сборка → systemd |
+| `install-systemd.sh` | установка systemd-юнитов с подстановкой пути репозитория |
+| `smotrim-backend.service` | юнит бэкенда (Fastify + WS, порт 3001) |
+| `smotrim-frontend.service` | юнит фронтенда (TanStack Start, порт 3000) |
+| `nginx.conf` | конфиг обратного прокси с поддержкой WebSocket |
+| `.env.example` | пример окружения для бэкенда |
+| `smoke-test.sh` | локальная проверка продакшен-сборки |
