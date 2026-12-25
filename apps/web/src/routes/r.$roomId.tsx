@@ -19,6 +19,7 @@ import {
   type VideoPlayerAdapter,
 } from "~/lib/player";
 import { useRoomSync } from "~/lib/useRoomSync";
+import { getNickname, setNickname } from "~/lib/nickname";
 import {
   Play,
   Pause,
@@ -56,8 +57,16 @@ function RoomPage() {
   const [resolvedToken, setResolvedToken] = useState<string | null>(token ?? null);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
-  const [nicknameInput, setNicknameInput] = useState("");
+  // Initialize from the persisted tab nickname so reloads and silent re-joins
+  // keep the same identity instead of falling back to «Гость».
+  const [nicknameInput, setNicknameInput] = useState(getNickname);
   const [joining, setJoining] = useState(false);
+
+  // Persist the nickname as soon as it's typed so a later re-join (e.g. after
+  // a server restart dropped the token) doesn't lose the identity.
+  useEffect(() => {
+    if (nicknameInput.trim()) setNickname(nicknameInput.trim());
+  }, [nicknameInput]);
 
   useEffect(() => {
     if (token) {
@@ -202,10 +211,21 @@ function RoomPage() {
     onAuthError: () => void rejoin(),
   });
 
-  // When the source changes, load the new player.
+  // When the source changes, (re)load the player. Track the mounted URL so
+  // that a new link replaces the current player instead of being ignored.
+  const mountedUrlRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!playback?.url || !playerContainerRef.current) return;
-    if (playerRef.current) return; // already mounted
+
+    // Source changed — tear down the old player before mounting the new one.
+    if (playerRef.current && mountedUrlRef.current !== playback.url) {
+      playerRef.current.destroy();
+      playerRef.current = null;
+      setPlayerReady(false);
+      lastAppliedState.current = null;
+    }
+    if (playerRef.current) return; // already mounted for this URL
 
     // Create the adapter first, then wire callbacks that reference it.
     const adapter = createPlayerAdapter({
@@ -235,6 +255,7 @@ function RoomPage() {
 
     if (adapter) {
       playerRef.current = adapter;
+      mountedUrlRef.current = playback.url;
     }
   }, [playback?.url, playback?.platform, playback?.playing, playback?.position, send]);
 
@@ -340,7 +361,7 @@ function RoomPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex h-screen flex-col bg-background">
       <header className="border-b">
         <div className="flex items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
@@ -353,28 +374,23 @@ function RoomPage() {
         </div>
       </header>
 
-      <main className="px-4 pb-6">
+      <main className="flex min-h-0 flex-1 flex-col px-4">
         {/* Single panel: columns are joined and divided by a border.
             No top border — the header's bottom border already provides it. */}
-        <div className="grid overflow-hidden border-x border-b bg-card lg:grid-cols-[1fr_320px]">
+        <div className="grid flex-1 overflow-hidden border-x border-b bg-card lg:grid-cols-[1fr_320px]">
           {/* Left column: video input on top, player below */}
-          <div className="border-b lg:border-b-0 lg:border-r">
+          <div className="flex min-h-0 flex-col border-b lg:border-b-0 lg:border-r">
             {/* Video source input */}
             <div className="space-y-3 p-4">
-              <div>
-                <h2 className="font-semibold">Видео</h2>
-                <p className="text-sm text-muted-foreground">
-                  Вставьте ссылку на YouTube, RuTube или VK Video
-                </p>
-              </div>
               <div className="flex gap-2">
                 <Input
-                  placeholder="https://youtube.com/watch?v=…"
+                  className="h-9"
+                  placeholder="Вставьте ссылку на YouTube, RuTube или VK Video"
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSetSource()}
                 />
-                <Button onClick={handleSetSource} disabled={!sourceUrl.trim()}>
+                <Button size="sm" onClick={handleSetSource} disabled={!sourceUrl.trim()}>
                   <Link2 className="h-4 w-4" />
                   Смотреть
                 </Button>
@@ -385,8 +401,8 @@ function RoomPage() {
             <Separator />
 
             {/* Player */}
-            <div className="p-4">
-              <div className="relative aspect-video w-full overflow-hidden rounded-lg border bg-muted">
+            <div className="flex min-h-0 flex-1 flex-col p-4">
+              <div className="relative mx-auto aspect-video w-full max-w-full overflow-hidden rounded-lg border bg-muted [max-height:calc(100vh-280px)]">
                 <div ref={playerContainerRef} className="h-full w-full" />
                 {!playback?.url && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">

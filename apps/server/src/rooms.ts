@@ -108,7 +108,10 @@ async function deleteRoom(roomId: string): Promise<void> {
 // Room creation / joining
 // ---------------------------------------------------------------------------
 
-export async function createRoom(password?: string): Promise<{
+export async function createRoom(
+  password?: string,
+  nickname?: string,
+): Promise<{
   roomId: string;
   hasPassword: boolean;
   token: string;
@@ -127,7 +130,7 @@ export async function createRoom(password?: string): Promise<{
   rooms.set(roomId, room);
   await persistRoom(room);
 
-  const token = issueToken(roomId, "Хост");
+  const token = issueToken(roomId, nickname?.trim() || "Хост");
   return { roomId, hasPassword: Boolean(password), token };
 }
 

@@ -15,12 +15,13 @@ async function main() {
   app.get("/health", async () => ({ ok: true }));
 
   app.post("/api/rooms", async (request, reply) => {
-    const body = request.body as { password?: string } | undefined;
+    const body = request.body as { password?: string; nickname?: string } | undefined;
     const password = body?.password?.trim() || undefined;
     if (password && !/^\d{6}$/.test(password)) {
       return reply.code(400).send({ error: "Пароль должен состоять из 6 цифр" });
     }
-    const result = await createRoom(password);
+    const nickname = body?.nickname?.trim();
+    const result = await createRoom(password, nickname && nickname.length > 0 ? nickname : undefined);
     return reply.send(result);
   });
 

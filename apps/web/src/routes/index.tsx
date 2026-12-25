@@ -13,6 +13,7 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Separator } from "~/components/ui/separator";
+import { getNickname, setNickname as persistNickname } from "~/lib/nickname";
 import { Film, Users, Lock, Link2 } from "lucide-react";
 
 export const Route = createFileRoute("/")({
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/")({
 
 function LandingPage() {
   const navigate = useNavigate();
-  const [nickname, setNickname] = useState("");
+  const [nickname, setNickname] = useState(getNickname);
   const [password, setPassword] = useState("");
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -31,11 +32,12 @@ function LandingPage() {
   const handleCreate = async () => {
     setCreating(true);
     setError(null);
+    if (nickname.trim()) persistNickname(nickname.trim());
     try {
       const res = await fetch(`${API_BASE}/api/rooms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: password || undefined }),
+        body: JSON.stringify({ password: password || undefined, nickname: nickname || undefined }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -62,6 +64,7 @@ function LandingPage() {
     }
     setJoining(true);
     setError(null);
+    if (nickname.trim()) persistNickname(nickname.trim());
     try {
       const res = await fetch(`${API_BASE}/api/rooms/${roomId}/join`, {
         method: "POST",
