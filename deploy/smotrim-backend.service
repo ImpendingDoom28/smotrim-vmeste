@@ -1,0 +1,22 @@
+# Backend: Fastify + WebSocket server (apps/server).
+# Compiled to dist/ via `pnpm --filter @smotrim/server build` (tsc emit).
+[Unit]
+Description=Smotrim VMeste backend (Fastify + WebSocket)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=__REPO_ROOT__
+ExecStart=/usr/bin/env node apps/server/dist/index.js
+EnvironmentFile=__REPO_ROOT__/.env
+Restart=always
+RestartSec=3
+# Never run the app as root. Create a dedicated user first:
+#   useradd --system --create-home smotrim
+# then replace the user below and chown the repo:
+User=smotrim
+Group=smotrim
+
+[Install]
+WantedBy=multi-user.target

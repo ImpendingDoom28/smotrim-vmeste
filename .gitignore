@@ -1,5 +1,7 @@
 node_modules
 dist
+apps/server/dist
+apps/web/.output
 .tanstack
 *.log
 .env
