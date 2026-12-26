@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { initDb } from "./db.js";
-import { createRoom, joinRoom, getRoomInfo } from "./rooms.js";
+import { createRoom, joinRoom, getRoomInfo, attachWsServer } from "./rooms.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const HOST = process.env.HOST ?? "0.0.0.0";
@@ -47,7 +47,6 @@ async function main() {
   console.log(`Server listening on http://${HOST}:${PORT}`);
 
   // Attach the WebSocket server to the underlying HTTP server.
-  const { attachWsServer } = await import("./rooms.js");
   attachWsServer(app.server);
 }
 

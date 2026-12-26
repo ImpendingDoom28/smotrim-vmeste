@@ -7,7 +7,7 @@ import type {
   ServerMessage,
 } from "@smotrim/shared";
 import { pool } from "./db.js";
-import { generateToken, generateSalt, hashPassword, safeEqual } from "./crypto.js";
+import { generateToken, generateSalt, hashPassword, safeEqual, generateRoomId } from "./crypto.js";
 import { parseVideoUrl, emptyPlayback } from "./source.js";
 import type { Platform } from "./source.js";
 
@@ -177,8 +177,6 @@ export function consumeToken(token: string): { roomId: string; nickname: string 
 }
 
 async function uniqueRoomId(): Promise<string> {
-  // Imported lazily to avoid a circular import at module load.
-  const { generateRoomId } = await import("./crypto.js");
   for (let i = 0; i < 20; i++) {
     const id = generateRoomId();
     const { rows } = await pool.query("SELECT 1 FROM rooms WHERE id = $1", [id]);
