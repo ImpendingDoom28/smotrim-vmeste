@@ -30,6 +30,7 @@ import {
   Film,
   Loader2,
   Lock,
+  Upload,
 } from "lucide-react";
 
 export const Route = createFileRoute("/r/$roomId")({
@@ -50,6 +51,9 @@ function RoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [playerReady, setPlayerReady] = useState(false);
   const [origin, setOrigin] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Auto-join: when the page is opened directly from an invite/resume link
   // (no token in the URL), fetch a token automatically. If the room is
@@ -280,6 +284,47 @@ function RoomPage() {
     setError(null);
   };
 
+  // Upload a video file to the server. On success the server attaches the
+  // file to the room and broadcasts the new source, so the player loads
+  // automatically for everyone.
+  const handleUpload = () => {
+    const file = fileInputRef.current?.files?.[0];
+    if (!file || uploading) return;
+    setUploading(true);
+    setUploadProgress(0);
+    setError(null);
+
+    const form = new FormData();
+    form.append("file", file);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/api/rooms/${roomId}/upload`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        setUploadProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      setUploading(false);
+      setUploadProgress(0);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (xhr.status >= 200 && xhr.status < 300) {
+        return;
+      }
+      try {
+        const data = JSON.parse(xhr.responseText) as { error?: string };
+        setError(data.error ?? "Не удалось загрузить видео");
+      } catch {
+        setError("Не удалось загрузить видео");
+      }
+    };
+    xhr.onerror = () => {
+      setUploading(false);
+      setUploadProgress(0);
+      setError("Сервер недоступен");
+    };
+    xhr.send(form);
+  };
+
   const handlePlayPause = () => {
     const player = playerRef.current;
     if (!player || !playback) return;
@@ -394,7 +439,31 @@ function RoomPage() {
                   <Link2 className="h-4 w-4" />
                   Смотреть
                 </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mp4,.webm,.mov,.mkv"
+                  className="hidden"
+                  onChange={handleUpload}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                >
+                  <Upload className="h-4 w-4" />
+                  {uploading ? `${uploadProgress}%` : "Загрузить видео"}
+                </Button>
               </div>
+              {uploading && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-primary transition-all"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              )}
               {error && <p className="text-sm text-destructive">{error}</p>}
             </div>
 
@@ -407,7 +476,7 @@ function RoomPage() {
                 {!playback?.url && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
                     <Film className="h-12 w-12" />
-                    <p>Добавьте ссылку на видео, чтобы начать</p>
+                    <p>Добавьте ссылку на видео или загрузите свой файл</p>
                   </div>
                 )}
                 {playback?.url && !playerReady && (

@@ -4,12 +4,16 @@
  */
 
 /** Video source platform a room is currently playing. */
-export type VideoPlatform = "youtube" | "rutube" | "vk";
+export type VideoPlatform = "youtube" | "rutube" | "vk" | "uploaded";
 
 /** Playback state shared by all participants in a room. */
 export interface PlaybackState {
   /** Source URL of the video (YouTube/RuTube/VK Video). */
   url: string;
+  /** For uploaded videos: the stored file name (used for range requests). */
+  videoId?: string;
+  /** For uploaded videos: original file name (shown in the UI). */
+  fileName?: string;
   /** Platform parsed from the URL. */
   platform: VideoPlatform;
   /** Whether the video is currently playing (room-wide truth). */

@@ -16,12 +16,17 @@ export async function initDb(): Promise<void> {
       password_hash TEXT,
       source_url TEXT NOT NULL DEFAULT '',
       platform TEXT NOT NULL DEFAULT 'youtube',
+      video_id TEXT,
       playing BOOLEAN NOT NULL DEFAULT FALSE,
       position DOUBLE PRECISION NOT NULL DEFAULT 0,
       updated_at BIGINT NOT NULL DEFAULT 0,
       last_activity BIGINT NOT NULL DEFAULT 0,
       created_at BIGINT NOT NULL DEFAULT 0
     );
+  `);
+  // Add video_id for databases created before this column existed.
+  await pool.query(`
+    ALTER TABLE rooms ADD COLUMN IF NOT EXISTS video_id TEXT;
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS join_tokens (

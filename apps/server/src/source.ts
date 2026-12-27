@@ -5,6 +5,8 @@ export type Platform = VideoPlatform;
 export interface ParsedSource {
   platform: Platform;
   url: string;
+  /** Present for uploaded videos: the stored file id. */
+  videoId?: string;
 }
 
 const YOUTUBE_RE =
@@ -16,6 +18,8 @@ const VK_PAGE_RE =
 // Already-normalized VK embed URLs.
 const VK_EXT_RE =
   /vk\.com\/video_ext\.php\?oid=(-?\d+)&id=(\d+)/i;
+// Host-uploaded videos are served by this server as /video/<uuid>.
+const UPLOAD_RE = /^\/video\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /**
  * Parse a video URL into a platform + normalized URL.
@@ -24,6 +28,11 @@ const VK_EXT_RE =
 export function parseVideoUrl(raw: string): ParsedSource | null {
   const url = raw.trim();
   if (!url) return null;
+
+  const up = url.match(UPLOAD_RE);
+  if (up) {
+    return { platform: "uploaded", url: `/video/${up[1]}`, videoId: up[1] };
+  }
 
   const yt = url.match(YOUTUBE_RE);
   if (yt) {
