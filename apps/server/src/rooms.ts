@@ -10,6 +10,7 @@ import { pool } from "./db.js";
 import { generateToken, generateSalt, hashPassword, safeEqual, generateRoomId } from "./crypto.js";
 import { parseVideoUrl, emptyPlayback } from "./source.js";
 import type { Platform } from "./source.js";
+import { deleteVideoFile } from "./storage.js";
 
 const INACTIVITY_MS = 30 * 60 * 1000; // 30 minutes
 // Join tokens live 24 hours. Rooms are ephemeral (30-min inactivity sweep,
@@ -23,6 +24,8 @@ interface Room {
   passwordSalt: string | null;
   passwordHash: string | null;
   playback: PlaybackState;
+  /** Stored file id when the room plays a host-uploaded video. */
+  videoId?: string;
   members: Map<string, { nickname: string; socket: WebSocket }>;
   lastActivity: number;
   createdAt: number;
@@ -43,12 +46,13 @@ const tokens = new Map<string, JoinToken>();
 
 async function persistRoom(room: Room): Promise<void> {
   await pool.query(
-    `INSERT INTO rooms (id, password_hash, source_url, platform, playing, position, updated_at, last_activity, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO rooms (id, password_hash, source_url, platform, video_id, playing, position, updated_at, last_activity, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (id) DO UPDATE SET
        password_hash = EXCLUDED.password_hash,
        source_url = EXCLUDED.source_url,
        platform = EXCLUDED.platform,
+       video_id = EXCLUDED.video_id,
        playing = EXCLUDED.playing,
        position = EXCLUDED.position,
        updated_at = EXCLUDED.updated_at,
@@ -59,6 +63,7 @@ async function persistRoom(room: Room): Promise<void> {
       room.passwordHash,
       room.playback.url,
       room.playback.platform,
+       room.videoId ?? null,
       room.playback.playing,
       room.playback.position,
       room.playback.updatedAt,
@@ -88,6 +93,7 @@ async function loadRoom(roomId: string): Promise<Room | null> {
       position: row.position,
       updatedAt: Number(row.updated_at),
     },
+    videoId: row.video_id ?? undefined,
     members: new Map(),
     lastActivity: Number(row.last_activity),
     createdAt: Number(row.created_at),
@@ -97,6 +103,10 @@ async function loadRoom(roomId: string): Promise<Room | null> {
 }
 
 async function deleteRoom(roomId: string): Promise<void> {
+  const room = rooms.get(roomId);
+  if (room?.videoId) {
+    deleteVideoFile(room.videoId).catch(() => {});
+  }
   rooms.delete(roomId);
   await pool.query("DELETE FROM rooms WHERE id = $1", [roomId]);
   for (const [token, t] of tokens) {
@@ -287,6 +297,7 @@ function handleClientMessage(room: Room, memberId: string, msg: ClientMessage): 
         position: 0,
         updatedAt: Date.now(),
       };
+      room.videoId = parsed.videoId;
       broadcastState(room);
       persistRoom(room).catch(() => {});
       break;
@@ -389,4 +400,38 @@ export async function getRoomInfo(roomId: string) {
     playback: currentPlayback(room),
     members: [...room.members.entries()].map(([id, m]) => ({ id, nickname: m.nickname })),
   };
+}
+
+/**
+ * Point a room at a freshly uploaded video file.
+ * Called by the host right after POST /api/rooms/:id/upload succeeds.
+ */
+export async function attachUploadedVideo(
+  roomId: string,
+  videoId: string,
+  fileName: string,
+): Promise<
+  | { ok: true; playback: PlaybackState }
+  | { ok: false; error: string }
+> {
+  const room = await loadRoom(roomId);
+  if (!room) return { ok: false, error: "Комната не найдена" };
+
+  // Delete the previously uploaded file (if any) before switching.
+  if (room.videoId && room.videoId !== videoId) {
+    deleteVideoFile(room.videoId).catch(() => {});
+  }
+
+  room.videoId = videoId;
+  room.playback = {
+    url: `/video/${videoId}`,
+    platform: "uploaded",
+    playing: false,
+    position: 0,
+    updatedAt: Date.now(),
+    fileName,
+  };
+  broadcastState(room);
+  persistRoom(room).catch(() => {});
+  return { ok: true, playback: currentPlayback(room) };
 }

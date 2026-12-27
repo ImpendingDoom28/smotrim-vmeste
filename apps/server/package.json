@@ -12,6 +12,7 @@
     "@smotrim/shared": "workspace:*",
     "fastify": "^5.12.10",
     "@fastify/cors": "^10.0.2",
+    "@fastify/multipart": "^9.0.1",
     "pg": "^8.23.1",
     "ws": "^8.23.4"
   },

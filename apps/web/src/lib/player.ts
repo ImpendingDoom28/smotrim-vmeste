@@ -1,4 +1,5 @@
 import type { VideoPlatform } from "@smotrim/shared";
+import { API_BASE } from "./api";
 
 /**
  * Common interface for controlling an embedded video player.
@@ -55,6 +56,8 @@ export function createPlayerAdapter(
       return new RuTubeAdapter(options);
     case "vk":
       return new VKAdapter(options);
+    case "uploaded":
+      return new UploadedAdapter(options);
     default:
       return null;
   }
@@ -329,6 +332,93 @@ class RuTubeAdapter implements VideoPlayerAdapter {
     }
     this.iframe?.remove();
     this.iframe = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Uploaded video adapter (native HTML5 <video> with server range streaming)
+// ---------------------------------------------------------------------------
+
+class UploadedAdapter implements VideoPlayerAdapter {
+  private options: PlayerAdapterOptions;
+  private video: HTMLVideoElement | null = null;
+  private destroyed = false;
+
+  constructor(options: PlayerAdapterOptions) {
+    this.options = options;
+    this.init();
+  }
+
+  private init() {
+    const video = document.createElement("video");
+    // Uploaded videos are served by the backend with HTTP Range support, so
+    // the native player can seek freely. The URL is relative to the backend.
+    video.src = this.options.url.startsWith("/")
+      ? `${API_BASE}${this.options.url}`
+      : this.options.url;
+    video.style.width = "100%";
+    video.style.height = "100%";
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    this.video = video;
+    this.options.container.appendChild(video);
+
+    video.addEventListener("loadedmetadata", () => {
+      if (!this.destroyed) this.options.onReady?.();
+    });
+    video.addEventListener("play", () => {
+      if (!this.destroyed) this.options.onStateChange?.(true);
+    });
+    video.addEventListener("pause", () => {
+      if (!this.destroyed) this.options.onStateChange?.(false);
+    });
+    video.addEventListener("ended", () => {
+      if (!this.destroyed) this.options.onEnded?.();
+    });
+    video.addEventListener("timeupdate", () => {
+      if (!this.destroyed) this.options.onTimeChange?.(video.currentTime);
+    });
+    video.addEventListener("error", () => {
+      if (!this.destroyed) this.options.onError?.("Ошибка воспроизведения видео");
+    });
+  }
+
+  play(position?: number): void {
+    if (!this.video) return;
+    if (position !== undefined && position > 0) {
+      this.video.currentTime = position;
+    }
+    void this.video.play().catch(() => {
+      // Autoplay may be blocked until the user interacts; ignore.
+    });
+  }
+
+  pause(): void {
+    this.video?.pause();
+  }
+
+  seek(position: number): void {
+    if (this.video) this.video.currentTime = position;
+  }
+
+  getCurrentTime(): number {
+    return this.video?.currentTime ?? 0;
+  }
+
+  getDuration(): number {
+    return this.video?.duration || 0;
+  }
+
+  isPlaying(): boolean {
+    return this.video ? !this.video.paused && !this.video.ended : false;
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.video?.pause();
+    this.video?.remove();
+    this.video = null;
   }
 }
 

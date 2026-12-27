@@ -1,7 +1,9 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import multipart from "@fastify/multipart";
 import { initDb } from "./db.js";
 import { createRoom, joinRoom, getRoomInfo, attachWsServer } from "./rooms.js";
+import { registerUploadRoutes } from "./uploads.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const HOST = process.env.HOST ?? "0.0.0.0";
@@ -11,6 +13,10 @@ async function main() {
 
   const app = Fastify({ logger: true });
   await app.register(cors, { origin: true });
+  await app.register(multipart, {
+    limits: { fileSize: (Number(process.env.MAX_UPLOAD_MB ?? 2048)) * 1024 * 1024 },
+  });
+  await registerUploadRoutes(app);
 
   app.get("/health", async () => ({ ok: true }));
 
